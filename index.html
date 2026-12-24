@@ -681,7 +681,9 @@
                 else if (raw && Array.isArray(raw.customers)) list = raw.customers;
                 if (raw && (Array.isArray(raw) || raw.ok === true)) customersLoaded = true;
 
-                if (list.length > 0) {
+                // โหลดสำเร็จ = ใช้รายชื่อตามชีทเท่านั้น ล้างเบอร์เก่าที่ค้างในเครื่องทิ้ง
+                if (list.length > 0 || (raw && (Array.isArray(raw) || raw.ok === true))) {
+                    customerCache = {};
                     list.forEach(c => {
                         const name = c.name || '';
                         const address = c.address || '';
@@ -1483,10 +1485,6 @@
 
             let newlyArrived = [];
             orders.forEach(ord => {
-                if (ord.customerPhone) {
-                    const digits = String(ord.customerPhone).replace(/\D/g, '');
-                    customerCache[digits] = { name: ord.customerName, phone: formatPhoneDigits(ord.customerPhone), address: ord.customerAddress, rawPhone: digits };
-                }
                 if (ord.orderId && !knownOrderIds.has(ord.orderId)) {
                     if (!isFirstLoad) newlyArrived.push(ord);
                     knownOrderIds.add(ord.orderId);
