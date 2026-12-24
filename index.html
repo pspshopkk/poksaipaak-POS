@@ -228,7 +228,17 @@
         }
         .sauce-pick-btn:hover { background: #f8fafc; border-color: var(--text-main); }
 
-        @media (max-width: 992px) {
+        /* จอคอมที่หน้าต่างแคบหรือซูมไว้: ยังแสดง 3 คอลัมน์พร้อมกัน โดยบีบคอลัมน์ข้าง */
+        @media (min-width: 761px) and (max-width: 1200px) {
+            .panel-orders { width: 220px; }
+            .panel-checkout { width: 300px; padding: 12px; }
+            .panel-menu { padding: 12px; }
+            .menu-grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); }
+        }
+        /* หมวดผลไม้แสดงครบ ไม่ต้องปัดข้าง */
+        @media (min-width: 761px) { .price-category-bar { flex-wrap: wrap; overflow: visible; min-height: 0; } }
+
+        @media (max-width: 760px) {
             .mobile-nav-bar { display: flex; }
             .pos-layout { height: auto; min-height: 0; }
             .panel-orders, .panel-menu, .panel-checkout { display: none; width: 100%; border: none; height: auto; align-self: stretch; min-height: 0; }
@@ -322,6 +332,7 @@
                     <input type="text" id="pos-cust-name" class="cust-input-field" placeholder="ชื่อลูกค้า" oninput="updateReceiptCustomer()" style="flex:1;">
                 </div>
                 <input type="text" id="pos-cust-address" class="cust-input-field" placeholder="สถานที่จัดส่ง (ถ้ามี)" oninput="updateReceiptCustomer()">
+                <a id="pos-map-link" class="btn-deliv" target="_blank" rel="noopener" style="display:none; text-align:center; text-decoration:none;">📍 เปิดแผนที่ลูกค้า</a>
                 <input type="text" id="pos-cust-note" class="cust-input-field" placeholder="หมายเหตุ / รีเควสพิเศษจากลูกค้า" oninput="updateReceiptCustomer()">
             </div>
 
@@ -495,8 +506,8 @@
     </div>
 
     <script>
-        const MENU_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyQYkZ_hTjm6OWusr74xDWF3IOuH4LBxSS2bTDyWfOMpslYC1Rcd0UHYDvCQBoS0RTj/exec'; 
-        const ORDER_API_URL = 'https://script.google.com/macros/s/AKfycbyQYkZ_hTjm6OWusr74xDWF3IOuH4LBxSS2bTDyWfOMpslYC1Rcd0UHYDvCQBoS0RTj/exec';
+        const MENU_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx9qg8kmUI72zrp_GYcujFYlnSpiAVu3OGCknhvmAba_fs5FO9RGBbqWzNo6FJwMfhB/exec'; 
+        const ORDER_API_URL = 'https://script.google.com/macros/s/AKfycbx9qg8kmUI72zrp_GYcujFYlnSpiAVu3OGCknhvmAba_fs5FO9RGBbqWzNo6FJwMfhB/exec';
 
         /* ------------------ เข้าสู่ระบบแอดมิน (รหัสต้องตรงกับ ADMIN_KEY ใน Apps Script) ------------------ */
         const ADMIN_KEY_STORAGE = 'poksai_admin_key';
@@ -656,6 +667,7 @@
             }
         }
 
+        let customersLoaded = false;
         async function loadCustomerDatabase() {
             const k = getAdminKey();
             if (!k) { showAuthBanner(k); return; }
@@ -667,6 +679,7 @@
                 if (Array.isArray(raw)) list = raw;
                 else if (raw && Array.isArray(raw.data)) list = raw.data;
                 else if (raw && Array.isArray(raw.customers)) list = raw.customers;
+                if (raw && (Array.isArray(raw) || raw.ok === true)) customersLoaded = true;
 
                 if (list.length > 0) {
                     list.forEach(c => {
@@ -719,7 +732,7 @@
                             <span class="cust-drop-name">${esc(c.name || 'ลูกค้าทั่วไป')}</span>
                             <span class="cust-drop-phone">${esc(formatPhoneDigits(c.phone || ''))}</span>
                         </div>
-                        ${c.address ? `<div class="cust-drop-addr">${esc(c.address)}</div>` : ''}
+                        ${c.address ? `<div class="cust-drop-addr">${esc(addressText(c.address))}</div>` : ''}
                     </div>
                 `;
             });
@@ -741,6 +754,12 @@
             updateReceiptCustomer();
         }
 
+        // ที่อยู่จากหน้าเมนูลูกค้าอยู่ในรูป "รายละเอียด | พิกัด: https://maps.google.com/?q=lat,lng"
+        const MAP_LINK_RE = /https:\/\/maps\.google\.com\/\?q=-?[\d.]+,-?[\d.]+/;
+        function addressText(address) {
+            return String(address || '').replace(/\s*\|?\s*(พิกัด:\s*)?https:\/\/maps\.google\.com\/\?q=[-\d.,]+/g, '').trim();
+        }
+
         function updateReceiptCustomer() {
             const name = document.getElementById('pos-cust-name').value.trim();
             const phone = document.getElementById('pos-cust-phone').value.trim();
@@ -750,8 +769,13 @@
             document.getElementById('rc-cust').innerText = name ? `${name} ${phone ? '('+formatPhoneDigits(phone)+')' : ''}` : 'ลูกค้าทั่วไป';
             
             const addrRow = document.getElementById('rc-address-row');
-            if (address) {
-                document.getElementById('rc-address').innerText = address;
+            const mapUrl = (address.match(MAP_LINK_RE) || [])[0];
+            const mapLink = document.getElementById('pos-map-link');
+            mapLink.style.display = mapUrl ? 'block' : 'none';
+            if (mapUrl) mapLink.href = mapUrl; else mapLink.removeAttribute('href');
+
+            if (addressText(address)) {
+                document.getElementById('rc-address').innerText = addressText(address);
                 addrRow.style.display = 'block';
             } else {
                 addrRow.style.display = 'none';
@@ -772,6 +796,13 @@
             const digits = formatted.replace(/\D/g, '');
             const key = digits || name;
 
+            // ช่องว่างหรือ "หน้าร้าน" ไม่ใช่ที่อยู่ใหม่: ใช้ข้อมูลเดิมของลูกค้าแทน กันที่อยู่และหมุดถูกลบ
+            const known = customerCache[key] || {};
+            const real = v => (v && v !== '-' && v !== 'หน้าร้าน') ? v : '';
+            address = real(address) || real(known.address);
+            name = real(name) || real(known.name);
+            if (!address && !customersLoaded) return;
+
             if (key) {
                 customerCache[key] = { name: name || '-', phone: formatted, address: address || '-', rawPhone: digits };
                 localStorage.setItem('poksai_customer_db', JSON.stringify(customerCache));
@@ -790,6 +821,14 @@
             if (btnElem) btnElem.classList.add('active');
             document.getElementById('delivery-fee-display').innerText = `${deliveryFee} บาท`;
             renderCartReceipt();
+        }
+
+        // ใส่ค่าส่งที่มากับออเดอร์ และไฮไลต์ปุ่มที่ตรงกัน (ยอดอื่น ๆ ไฮไลต์ "กำหนดเอง")
+        function applyDeliveryFee(amt) {
+            const fee = Number(amt) || 0;
+            const btns = [...document.querySelectorAll('.delivery-btn-group .btn-deliv')];
+            const match = btns.find(b => b.getAttribute('onclick').includes(`setDeliveryFee(${fee},`)) || btns[btns.length - 1];
+            setDeliveryFee(fee, match);
         }
 
         function promptDeliveryFee(btnElem) {
@@ -1345,7 +1384,7 @@
                         </div>
                         <div style="font-size:11.5px; color:var(--text-sub); margin-top:2px;">${esc(ord.customerName || 'ลูกค้าทั่วไป')} ${ord.customerPhone ? esc('(' + formatPhoneDigits(ord.customerPhone) + ')') : ''}</div>
                         <div style="font-size:11.5px; margin:3px 0; color:var(--text-main); line-height:1.3;">${esc(summaryTxt)}</div>
-                        <div style="font-size:12.5px; font-weight:700; color:var(--primary); text-align:right;">${Number(ord.totalAmount).toLocaleString()} บาท</div>
+                        <div style="font-size:12.5px; font-weight:700; color:var(--primary); text-align:right;">${(Number(ord.totalAmount) + (Number(ord.deliveryFee) || 0)).toLocaleString()} บาท</div>
                     </div>
                 `;
             });
@@ -1392,13 +1431,13 @@
             updateReceiptMeta(ord.orderId, `${ord.customerName} (${formatPhoneDigits(ord.customerPhone)})`, ord.channel || 'LINE');
 
             posCart = parseOrderItemsList(ord.rawItems, ord.totalAmount);
-            setDeliveryFee(deliveryFee, null);
+            applyDeliveryFee(deliveryFee);
             renderCartReceipt();
 
             document.querySelectorAll('.order-card').forEach(c => c.classList.remove('selected'));
             renderRecentOrders();
 
-            if (window.innerWidth <= 992) switchMobileTab('checkout');
+            if (window.innerWidth <= 760) switchMobileTab('checkout');
         }
 
         /* ------------------ ออเดอร์เข้าใหม่จาก LINE ------------------ */
@@ -1466,7 +1505,7 @@
 
         function showOrderToast(ord) {
             pendingToastOrder = ord;
-            document.getElementById('toast-order-text').innerText = `${ord.customerName} - ${ord.totalAmount.toLocaleString()} บาท`;
+            document.getElementById('toast-order-text').innerText = `${ord.customerName} - ${(Number(ord.totalAmount) + (Number(ord.deliveryFee) || 0)).toLocaleString()} บาท`;
             document.getElementById('order-alert-toast').style.display = 'flex';
         }
 
@@ -1481,7 +1520,6 @@
             const ord = JSON.parse(decodeURIComponent(encodedData));
             currentActiveOrderId = ord.orderId;
             isCloudOrderLoaded = true;
-            deliveryFee = 0;
 
             document.getElementById('pos-cust-name').value = ord.customerName || '';
             document.getElementById('pos-cust-phone').value = formatPhoneDigits(ord.customerPhone || '');
@@ -1492,10 +1530,10 @@
             updateReceiptMeta(ord.orderId, `${ord.customerName} (${formatPhoneDigits(ord.customerPhone)})`, ord.channel || 'LINE');
 
             posCart = parseOrderItemsList(ord.rawItems, ord.totalAmount);
-            renderCartReceipt();
+            applyDeliveryFee(ord.deliveryFee);
 
             renderRecentOrders();
-            if (window.innerWidth <= 992) switchMobileTab('checkout');
+            if (window.innerWidth <= 760) switchMobileTab('checkout');
         }
 
         /* ------------------ บันทึกออเดอร์ลงชีท (แท็บ Orders) ------------------ */
