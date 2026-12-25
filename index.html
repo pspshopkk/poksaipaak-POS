@@ -489,6 +489,29 @@
         </div>
     </div>
 
+    <!-- Modal เซตผลไม้ของขวัญ -->
+    <div class="modal-overlay" id="pos-gift-modal">
+        <div class="modal-card">
+            <div style="font-size:15px; font-weight:700; text-align:center;">จัดเซตผลไม้ของขวัญ</div>
+            <div style="font-size:12px; color:var(--text-sub); text-align:center; margin:4px 0 8px;" id="pos-gift-count"></div>
+            <div style="overflow-y:auto; flex:1; min-height:0; padding-right:6px; font-size:12.5px;">
+                <div id="pos-gift-fruits"></div>
+                <div id="pos-gift-sauces"></div>
+                <div style="font-weight:600; margin:10px 0 4px;">บรรจุภัณฑ์</div>
+                <select id="pos-gift-pack" class="cust-input-field" style="width:100%;" onchange="updatePosGift()"></select>
+                <input type="text" id="pos-gift-card" class="cust-input-field" style="width:100%; margin-top:8px;" maxlength="150" placeholder="ข้อความบนการ์ด (ไม่บังคับ)">
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-top:1px solid var(--border);">
+                <span style="font-size:13px; color:var(--text-sub);">ราคาเซ็ต:</span>
+                <span id="pos-gift-price" style="font-size:16px; font-weight:700; color:var(--primary);"></span>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button class="btn-pos-secondary" style="flex:1;" onclick="closeGiftModal()">ยกเลิก</button>
+                <button class="btn-pos-primary" id="btn-add-gift" style="flex:2;" onclick="addGiftToCart()">เพิ่มลงบิล</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal สินค้าพิเศษ -->
     <div class="modal-overlay" id="custom-item-modal">
         <div class="modal-card">
@@ -932,6 +955,10 @@
                             <div class="tile-name">+ ผลไม้ดูโอ้</div>
                             <div class="tile-price">จับคู่ 2 อย่าง</div>
                         </div>
+                        <div class="item-tile duo-tile" onclick="openGiftModal()">
+                            <div class="tile-name">+ เซตผลไม้ของขวัญ</div>
+                            <div class="tile-price">3-6 กล่อง</div>
+                        </div>
                     </div>`;
             }
 
@@ -1082,6 +1109,102 @@
             closeDuoModal();
         }
 
+        /* ------------------ เซตผลไม้ของขวัญ (กติกาและชื่อรายการเหมือนหน้าเมนูลูกค้า) ------------------ */
+        const GIFT_MIN = 3, GIFT_MAX = 6;
+        const GIFT_CATEGORIES = ['เมนูแนะนำตามฤดูกาล', 'ผลไม้นำเข้าพรีเมี่ยม', 'เมนูผลไม้ทานเพลิน', 'เมนูผลไม้สุขภาพ'];
+        let posGiftCounts = {}, posGiftSauces = {};
+
+        const giftFruits = () => rawMenuItems.filter(i => GIFT_CATEGORIES.some(c => catKeyOf(c) === catKeyOf(i.category)));
+        const giftPacks = () => rawMenuItems.filter(i => isService(i) && ['9', '10', '11'].includes(String(i.id)));
+        const giftShortFruit = n => n.replace(/\s*\(เลือกน้ำจิ้มได้\)/, '').replace(/\s*พร้อมทาน$/, '').trim();
+        const giftShortPack = n => n.split(/\s*[(+]/)[0].trim();
+        const giftItem = id => rawMenuItems.find(i => String(i.id) === String(id));
+        const giftTotal = () => Object.values(posGiftCounts).reduce((a, b) => a + b, 0);
+
+        function giftBoxes() {
+            const out = [];
+            Object.keys(posGiftCounts).forEach(id => {
+                const item = giftItem(id);
+                for (let n = 0; n < posGiftCounts[id]; n++) {
+                    const sauce = checkItemHasSauce(item) ? ((posGiftSauces[id] || [])[n] || 'พริกเกลือนัวร์ (ฟรี)') : '';
+                    out.push({ id: id, item: item, n: n, sauce: sauce });
+                }
+            });
+            return out;
+        }
+        function giftPrice() {
+            const pack = giftItem(document.getElementById('pos-gift-pack').value);
+            return giftBoxes().reduce((sum, b) => sum + b.item.price + (b.sauce.includes('+20') ? 20 : 0), 0) + (pack ? pack.price : 0);
+        }
+
+        function openGiftModal() {
+            posGiftCounts = {}; posGiftSauces = {};
+            document.getElementById('pos-gift-pack').innerHTML = giftPacks().map(p => `<option value="${esc(p.id)}">${esc(giftShortPack(p.name))}</option>`).join('');
+            document.getElementById('pos-gift-card').value = '';
+            renderPosGift();
+            document.getElementById('pos-gift-modal').style.display = 'flex';
+        }
+        function closeGiftModal() { document.getElementById('pos-gift-modal').style.display = 'none'; }
+
+        function changePosGift(id, d) {
+            const n = (posGiftCounts[id] || 0) + d;
+            if (n < 0 || (d > 0 && giftTotal() >= GIFT_MAX)) return;
+            if (n === 0) delete posGiftCounts[id]; else posGiftCounts[id] = n;
+            if (d < 0 && posGiftSauces[id]) posGiftSauces[id].length = n;
+            renderPosGift();
+        }
+        function setPosGiftSauce(id, n, value) {
+            (posGiftSauces[id] = posGiftSauces[id] || [])[n] = value;
+            updatePosGift();
+        }
+
+        function renderPosGift() {
+            document.getElementById('pos-gift-fruits').innerHTML = giftFruits().map(i => {
+                const n = posGiftCounts[i.id] || 0, arg = `decodeURIComponent('${enc(i.id)}')`;
+                return `<div class="duo-row"><span>${esc(i.name)}</span><span style="display:flex; align-items:center; gap:8px; flex:none;">
+                    <button type="button" class="btn-pos-secondary" style="padding:4px 11px;" onclick="changePosGift(${arg}, -1)">-</button><b>${n}</b>
+                    <button type="button" class="btn-pos-secondary" style="padding:4px 11px;" onclick="changePosGift(${arg}, 1)">+</button></span></div>`;
+            }).join('');
+
+            const options = document.getElementById('pos-duo-sauce-select').innerHTML;
+            const sauced = giftBoxes().map((b, i) => ({ b, i })).filter(x => x.b.sauce);
+            const box = document.getElementById('pos-gift-sauces');
+            box.innerHTML = sauced.map(({ b, i }) => `<div style="margin-top:8px;">กล่องที่ ${i + 1}: ${esc(giftShortFruit(b.item.name))}
+                <select class="cust-input-field" style="width:100%;" data-id="${esc(b.id)}" data-n="${b.n}" onchange="setPosGiftSauce(this.dataset.id, Number(this.dataset.n), this.value)">${options}</select></div>`).join('');
+            box.querySelectorAll('select').forEach((sel, k) => { sel.value = sauced[k].b.sauce; });
+            updatePosGift();
+        }
+        function updatePosGift() {
+            const total = giftTotal(), ready = total >= GIFT_MIN && giftPacks().length > 0;
+            document.getElementById('pos-gift-count').innerText = `เลือกแล้ว ${total} กล่อง (ขั้นต่ำ ${GIFT_MIN} สูงสุด ${GIFT_MAX})`;
+            document.getElementById('pos-gift-price').innerText = ready ? `${giftPrice()} บาท` : '-';
+            const add = document.getElementById('btn-add-gift');
+            add.disabled = !ready;
+            add.style.opacity = ready ? '' : '0.45';
+        }
+
+        function addGiftToCart() {
+            const boxes = giftBoxes(), pack = giftItem(document.getElementById('pos-gift-pack').value);
+            if (boxes.length < GIFT_MIN || boxes.length > GIFT_MAX || !pack) return;
+            const groups = new Map();
+            boxes.forEach(b => {
+                const sauce = b.sauce.replace(/\s*\((ฟรี|\+\d+ บาท)\)/, '');
+                const label = giftShortFruit(b.item.name) + (sauce ? ` [${sauce}]` : '');
+                groups.set(label, (groups.get(label) || 0) + 1);
+            });
+            const fruits = Array.from(groups, ([label, n]) => n > 1 ? `${label} x${n}` : label).join(', ');
+            const name = `เซตผลไม้ของขวัญ ${boxes.length} กล่อง (${fruits} / ${giftShortPack(pack.name)})`;
+            const card = document.getElementById('pos-gift-card').value.trim();
+
+            addItemToCart(name, giftPrice(), '');
+            if (!posCart.some(i => i.name === name)) return; // ผู้ใช้กดยกเลิกการเปิดบิลใหม่
+            if (card) {
+                const note = document.getElementById('pos-cust-note');
+                note.value = [note.value.trim(), 'ข้อความการ์ด: ' + card].filter(Boolean).join(' | ');
+                updateReceiptCustomer();
+            }
+            closeGiftModal();
+        }
         /* ------------------ สินค้าพิเศษ ------------------ */
         function openCustomItemModal() {
             document.getElementById('custom-item-name').value = '';
