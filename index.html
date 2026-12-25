@@ -576,7 +576,7 @@
         const isSauceEligible = name => !name.includes('ฝรั่งแช่บ๊วย') && /มะม่วง|สับปะรด|แอปเปิ้ล|ฝรั่ง/.test(name);
         const isService = item => /บริการ|service|addon/i.test(String(item.category || ''));
         const isDipCategory = cat => /น้ำจิ้ม|พริกเกลือ/.test(String(cat || ''));
-        const catKeyOf = cat => String(cat || '').replace(/\s+/g, '');
+        const catKeyOf = cat => String(cat || '').replace(/\s+/g, '').replace(/^เมนู/, '');
         // ข้อมูลจากชีท/ลูกค้าห้ามใส่ลง innerHTML ตรง ๆ: esc() สำหรับข้อความ, enc() สำหรับค่าที่อยู่ใน onclick
         const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const enc = v => encodeURIComponent(String(v == null ? '' : v)).replace(/'/g, '%27');
@@ -898,7 +898,7 @@
 
         function isItemAvailable(i) {
             if (!i || !i.name) return false;
-            if (catKeyOf(i.category).includes('งดจำหน่าย')) return false;
+            if (catKeyOf(i.category).includes('งดจำหน่าย') || catKeyOf(i.category).includes('หมดฤดูกาล')) return false;
             const a = i.available;
             if (a === false || a === 0) return false;
             if (typeof a === 'string' && OUT_OF_STOCK_WORDS.includes(a.trim().toLowerCase())) return false;
@@ -1115,7 +1115,7 @@
         let posGiftCounts = {}, posGiftSauces = {};
 
         const giftFruits = () => rawMenuItems.filter(i => GIFT_CATEGORIES.some(c => catKeyOf(c) === catKeyOf(i.category)));
-        const giftPacks = () => rawMenuItems.filter(i => isService(i) && ['9', '10', '11'].includes(String(i.id)));
+        const giftPacks = () => rawMenuItems.filter(i => isService(i) && i.available !== false);
         const giftShortFruit = n => n.replace(/\s*\(เลือกน้ำจิ้มได้\)/, '').replace(/\s*พร้อมทาน$/, '').trim();
         const giftShortPack = n => n.split(/\s*[(+]/)[0].trim();
         const giftItem = id => rawMenuItems.find(i => String(i.id) === String(id));
