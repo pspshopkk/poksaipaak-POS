@@ -1114,7 +1114,7 @@
         const GIFT_CATEGORIES = ['เมนูแนะนำตามฤดูกาล', 'ผลไม้นำเข้าพรีเมี่ยม', 'เมนูผลไม้ทานเพลิน', 'เมนูผลไม้สุขภาพ', 'Pre-Order (ต้องสั่งล่วงหน้า)'];
         let posGiftCounts = {}, posGiftSauces = {};
 
-        const giftFruits = () => rawMenuItems.filter(i => GIFT_CATEGORIES.some(c => catKeyOf(c) === catKeyOf(i.category)));
+        const giftFruits = () => rawMenuItems.filter(i => GIFT_CATEGORIES.some(c => catKeyOf(c) === catKeyOf(i.category)) && !/เสียบไม้|ต่อไม้/.test(i.name));
         const giftPacks = () => rawMenuItems.filter(i => isService(i) && i.available !== false);
         const giftShortFruit = n => n.replace(/\s*\(เลือกน้ำจิ้มได้\)/, '').replace(/พรีเมี่?ยม/g, '').replace(/\s{2,}/g, ' ').trim().replace(/\s*พร้อมทาน$/, '').trim();
         const giftShortPack = n => n.split(/\s*[(+]/)[0].trim();
