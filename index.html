@@ -791,7 +791,9 @@
             const address = document.getElementById('pos-cust-address').value.trim();
             const note = document.getElementById('pos-cust-note').value.trim();
 
-            document.getElementById('rc-cust').innerText = name ? `${name} ${phone ? '('+formatPhoneDigits(phone)+')' : ''}` : 'ลูกค้าทั่วไป';
+            // บนบิลเติม "คุณ" หน้าชื่อ ยกเว้นชื่อที่มีคำนำหน้าอยู่แล้ว (ชื่อที่บันทึกไม่เปลี่ยน)
+            const billName = /^(คุณ|พี่|น้อง|ป้า|ลุง|หมอ|ครู|อาจารย์|ดร\.|ลูกค้า)/.test(name) ? name : `คุณ${name}`;
+            document.getElementById('rc-cust').innerText = name ? `${billName} ${phone ? '('+formatPhoneDigits(phone)+')' : ''}` : 'ลูกค้าทั่วไป';
             
             const addrRow = document.getElementById('rc-address-row');
             const mapUrl = (address.match(MAP_LINK_RE) || [])[0];
