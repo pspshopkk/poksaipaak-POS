@@ -409,6 +409,10 @@
                     <div style="font-size:10px;">ชื่อบัญชี: จินจุฑา ภพพินิจ</div>
                 </div>
 
+                <div id="rc-paid-box" style="display:none; text-align:center; margin-top:10px; color:#000000;">
+                    <div style="display:inline-block; border:2.5px solid #000000; border-radius:8px; padding:6px 18px; font-size:16px; font-weight:700;">✓ ชำระเงินแล้ว</div>
+                </div>
+
                 <div class="receipt-footer-text">
                     ขอบคุณที่ให้เราดูแลมื้อผลไม้ แล้วแวะมาอีกนะคะ
                 </div>
@@ -416,6 +420,7 @@
 
             <div class="btn-action-group">
                 <div id="sync-status" style="display:none; font-size:11.5px; font-weight:600; color:var(--primary); background:#fff5f4; border:1px solid #f5c6c0; border-radius:var(--radius-sm); padding:6px 10px; text-align:center;"></div>
+                <button type="button" id="btn-paid" onclick="togglePaid()" disabled style="width:100%; padding:11px; border:2px solid #1d2736; border-radius:var(--radius-sm); background:#ffffff; color:#1d2736; font:inherit; font-weight:700; cursor:pointer;">ลูกค้าจ่ายแล้ว</button>
                 <button class="btn-pos-confirm" id="btn-complete-order" onclick="completeCurrentOrder()">รับออเดอร์</button>
                 <button class="btn-pos-secondary" style="color:var(--text-sub);" onclick="clearCurrentCart()">ล้างบิลใหม่</button>
             </div>
@@ -1342,9 +1347,25 @@
                 + '6304';
             return body + crc16(body);
         }
+        // สถานะจ่ายแล้วผูกกับเลขบิลและยอด: ขึ้นบิลใหม่ เปิดออเดอร์อื่น หรือยอดเปลี่ยน จะกลับเป็นยังไม่จ่ายเอง
+        let paidKey = '', billAmount = 0;
+        const currentPayKey = () => `${currentActiveOrderId || currentReceiptId}|${billAmount}`;
+        function togglePaid() {
+            paidKey = paidKey === currentPayKey() ? '' : currentPayKey();
+            renderPayQR(billAmount);
+        }
         function renderPayQR(amount) {
+            billAmount = amount;
+            const paid = amount > 0 && paidKey === currentPayKey();
+            const btn = document.getElementById('btn-paid');
+            btn.disabled = !(amount > 0);
+            btn.style.opacity = btn.disabled ? '0.45' : '1';
+            btn.style.background = paid ? '#1d2736' : '#ffffff';
+            btn.style.color = paid ? '#ffffff' : '#1d2736';
+            btn.innerText = paid ? '✓ จ่ายแล้ว (กดเพื่อยกเลิก)' : 'ลูกค้าจ่ายแล้ว';
+            document.getElementById('rc-paid-box').style.display = paid ? 'block' : 'none';
             const box = document.getElementById('rc-qr-box');
-            if (!(amount > 0) || typeof qrcode !== 'function') { box.style.display = 'none'; return; }
+            if (paid || !(amount > 0) || typeof qrcode !== 'function') { box.style.display = 'none'; return; }
             const qr = qrcode(0, 'M');
             qr.addData(payPayload(amount));
             qr.make();
@@ -1383,6 +1404,7 @@
 
         function updateReceiptMeta(orderId = null, customerName = null, channel = null) {
             const shownId = orderId || currentActiveOrderId || ensureReceiptId();
+            renderPayQR(billAmount);
             document.getElementById('rc-order-id').innerText = `เลขที่: ${shownId}`;
             document.getElementById('rc-time').innerText = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
             updateReceiptCustomer();
