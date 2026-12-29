@@ -245,6 +245,25 @@
             .panel-orders, .panel-menu, .panel-checkout { display: none; width: 100%; border: none; height: auto; align-self: stretch; min-height: 0; }
             .panel-orders.active, .panel-menu.active, .panel-checkout.active { display: flex; }
         }
+
+        /* ===== ตะกร้าย่อบนจอมือถือ: ตัวเลขบนปุ่มสินค้า + แถบสรุปล่างจอ ===== */
+        .mcart, .tile-qty { display: none; }
+        @media (max-width: 760px) {
+            .item-tile { position: relative; }
+            .item-tile.picked { outline: 3px solid #16a34a; outline-offset: -1px; }
+            .item-tile.picked .tile-qty { display: flex; position: absolute; top: -7px; right: -5px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: #16a34a; color: #fff; font-size: 13px; font-weight: 700; align-items: center; justify-content: center; }
+            body.mcart-on { padding-bottom: 76px; }
+            .mcart.show { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 500; background: #fff; border-top: 1px solid #d5d9e0; box-shadow: 0 -4px 14px rgba(0,0,0,0.15); padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+            .mcart-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 13px 14px; border: 0; border-radius: 10px; background: #1d2736; color: #fff; font: inherit; font-weight: 700; font-size: 15px; }
+            .mcart-panel { display: none; max-height: 50vh; overflow-y: auto; margin-bottom: 8px; }
+            .mcart.open .mcart-panel { display: block; }
+            .mcart-row { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid #eee; font-size: 14px; }
+            .mcart-name { flex: 1; min-width: 0; }
+            .mcart-name small { display: block; color: #667; }
+            .mcart-row button { min-width: 36px; height: 36px; border: 1px solid #ccd; border-radius: 8px; background: #f4f6f8; font: inherit; font-weight: 700; }
+            .mcart-row button.del { color: #b3422f; }
+            .mcart-bill { width: 100%; margin-top: 8px; padding: 12px; border: 0; border-radius: 10px; background: #16a34a; color: #fff; font: inherit; font-weight: 700; }
+        }
     </style>
 </head>
 <body>
@@ -265,6 +284,14 @@
         </div>
         <button class="btn-pos-primary" style="padding:6px 14px; font-size:12px;" onclick="loadToastOrder()">ดึงลงบิล</button>
         <button onclick="document.getElementById('order-alert-toast').style.display='none'" style="border:none; background:none; color:#999; cursor:pointer;">✕</button>
+    </div>
+
+    <div class="mcart" id="mcart">
+        <div class="mcart-panel">
+            <div id="mcart-list"></div>
+            <button type="button" class="mcart-bill" onclick="goToBill()">ไปหน้าบิล</button>
+        </div>
+        <button type="button" class="mcart-toggle" aria-expanded="false" onclick="toggleMobileCart()"><span id="mcart-sum"></span><span id="mcart-arrow">ดูรายการ ▲</span></button>
     </div>
 
     <div class="mobile-nav-bar">
@@ -691,6 +718,7 @@
             document.querySelectorAll('.pos-layout > div').forEach(p => p.classList.remove('active'));
             document.getElementById('tab-btn-' + tab).classList.add('active');
             document.getElementById('view-' + (tab === 'menu' ? 'menu' : (tab === 'checkout' ? 'checkout' : 'orders'))).classList.add('active');
+            updateMobileCart();
         }
 
         /* ------------------ ข้อมูลลูกค้า & Dropdown ------------------ */
@@ -966,11 +994,13 @@
                 container.innerHTML += `
                     <div class="category-section-title">เมนูพิเศษ</div>
                     <div class="menu-grid">
-                        <div class="item-tile duo-tile" onclick="openDuoModal()">
+                        <div class="item-tile duo-tile" data-pick="ดูโอ้" onclick="openDuoModal()">
+                            <span class="tile-qty"></span>
                             <div class="tile-name">+ ผลไม้ดูโอ้</div>
                             <div class="tile-price">จับคู่ 2 อย่าง</div>
                         </div>
-                        <div class="item-tile duo-tile" onclick="openGiftModal()">
+                        <div class="item-tile duo-tile" data-pick="เซตผลไม้ของขวัญ" onclick="openGiftModal()">
+                            <span class="tile-qty"></span>
                             <div class="tile-name">+ เซตผลไม้ของขวัญ</div>
                             <div class="tile-price">2-6 กล่อง</div>
                         </div>
@@ -986,6 +1016,7 @@
             if (rawMenuItems.length === 0) {
                 container.innerHTML += '<div style="text-align:center; padding:30px 0; color:var(--text-sub); font-size:13px;">ไม่มีเมนูที่พร้อมขายในชีท</div>';
             }
+            updateMobileCart();
         }
 
         function appendCategorySection(title, items) {
@@ -994,7 +1025,8 @@
             items.forEach(item => {
                 const hasSauce = checkItemHasSauce(item);
                 html += `
-                    <div class="item-tile" onclick="handlePosItemClick(decodeURIComponent('${enc(item.id)}'))">
+                    <div class="item-tile" data-name="${esc(item.name)}" onclick="handlePosItemClick(decodeURIComponent('${enc(item.id)}'))">
+                        <span class="tile-qty"></span>
                         ${hasSauce ? '<span class="sauce-tag">มีน้ำจิ้ม</span>' : ''}
                         <div class="tile-name">${esc(item.name)}</div>
                         <div class="tile-price">${esc(item.price)} บาท</div>
@@ -1250,6 +1282,43 @@
             renderCartReceipt();
         }
 
+        /* ------------------ ตะกร้าย่อบนมือถือ ------------------ */
+        function updateMobileCart() {
+            document.querySelectorAll('#categorized-menu-container .item-tile').forEach(tile => {
+                const name = tile.dataset.name, group = tile.dataset.pick;
+                const qty = posCart.reduce((s, i) => s + ((name ? i.name === name : group && i.name.includes(group)) ? i.qty : 0), 0);
+                tile.classList.toggle('picked', qty > 0);
+                const badge = tile.querySelector('.tile-qty');
+                if (badge) badge.innerText = qty || '';
+            });
+            const bar = document.getElementById('mcart');
+            const show = posCart.length > 0 && document.getElementById('view-menu').classList.contains('active');
+            bar.classList.toggle('show', show);
+            document.body.classList.toggle('mcart-on', show);
+            if (!show) bar.classList.remove('open');
+            const count = posCart.reduce((s, i) => s + i.qty, 0);
+            const total = posCart.reduce((s, i) => s + i.price * i.qty, 0) + deliveryFee;
+            document.getElementById('mcart-sum').innerText = `${count} รายการ · ${total.toLocaleString()} บาท`;
+            const open = bar.classList.contains('open');
+            document.getElementById('mcart-arrow').innerText = open ? 'ปิด ▼' : 'ดูรายการ ▲';
+            bar.querySelector('.mcart-toggle').setAttribute('aria-expanded', String(open));
+            document.getElementById('mcart-list').innerHTML = posCart.map((i, idx) => `
+                <div class="mcart-row">
+                    <div class="mcart-name">${esc(i.name)}<small>${i.sauce ? 'น้ำจิ้ม: ' + esc(i.sauce) + ' · ' : ''}${(i.price * i.qty).toLocaleString()} บาท</small></div>
+                    <button type="button" aria-label="ลด" onclick="changeItemQty(${idx}, -1)">-</button><b>${i.qty}</b>
+                    <button type="button" aria-label="เพิ่ม" onclick="changeItemQty(${idx}, 1)">+</button>
+                    <button type="button" class="del" onclick="removeItem(${idx})">ลบ</button>
+                </div>`).join('');
+        }
+        function toggleMobileCart() {
+            document.getElementById('mcart').classList.toggle('open');
+            updateMobileCart();
+        }
+        function goToBill() {
+            switchMobileTab('checkout');
+            window.scrollTo(0, 0);
+        }
+
         function changeItemQty(idx, delta) {
             if (!posCart[idx]) return;
             posCart[idx].qty += delta;
@@ -1279,6 +1348,7 @@
                 totalQtyDisplay.innerText = '0 รายการ';
                 totalDisplay.innerText = `${deliveryFee} บาท`;
                 renderPayQR(0);
+                updateMobileCart();
                 document.getElementById('mobile-cart-badge').innerText = '0';
                 return;
             }
@@ -1323,6 +1393,7 @@
             const grandTotal = subtotal + deliveryFee;
             totalDisplay.innerText = `${grandTotal.toLocaleString()} บาท`;
             renderPayQR(grandTotal);
+            updateMobileCart();
             document.getElementById('mobile-cart-badge').innerText = totalCount;
         }
 
@@ -1871,8 +1942,46 @@
             }
         }
 
+        function downloadImage(url, name) {
+            const link = document.createElement('a');
+            link.download = name;
+            link.href = url;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        }
+        function imageFile(url, name) {
+            const bin = atob(url.split(',')[1]);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            return new File([bytes], name, { type: 'image/png' });
+        }
+        // หน้าต่างรูปใบเสร็จบนมือถือ: แชร์/บันทึก หรือกดค้างที่รูป (อยู่ต่อแม้ล้างบิลแล้ว)
+        function showReceiptImage(url, name) {
+            document.getElementById('receipt-viewer')?.remove();
+            const box = document.createElement('div');
+            box.id = 'receipt-viewer';
+            box.style.cssText = 'position:fixed; inset:0; z-index:9000; background:rgba(0,0,0,0.85); display:flex; flex-direction:column; align-items:center; gap:10px; padding:14px;';
+            box.innerHTML = '<div style="color:#fff; font-weight:700; text-align:center;">กดค้างที่รูป แล้วเลือกบันทึกรูปภาพ</div>'
+                + '<div style="flex:1; min-height:0; width:100%; position:relative;"><img alt="ใบเสร็จ" style="position:absolute; inset:0; margin:auto; max-width:100%; max-height:100%; background:#fff;"></div>'
+                + '<button type="button" data-act="share" style="width:100%; max-width:360px; padding:13px; border:0; border-radius:10px; background:#16a34a; color:#fff; font:inherit; font-weight:700;">แชร์ / บันทึกรูป</button>'
+                + '<button type="button" data-act="close" style="width:100%; max-width:360px; padding:11px; border:0; border-radius:10px; background:#fff; color:#1d2736; font:inherit; font-weight:700;">ปิด</button>';
+            box.querySelector('img').src = url;
+            const share = box.querySelector('[data-act="share"]');
+            const file = imageFile(url, name);
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                share.onclick = () => navigator.share({ files: [file] }).catch(() => {});
+            } else {
+                share.innerText = 'ดาวน์โหลดรูป';
+                share.onclick = () => downloadImage(url, name);
+            }
+            box.querySelector('[data-act="close"]').onclick = () => box.remove();
+            document.body.appendChild(box);
+        }
+
         function exportReceiptPNG(orderId) {
             const area = document.getElementById('receipt-capture-area');
+            if (!area.offsetWidth) switchMobileTab('checkout'); // บนมือถือ ถ้าแท็บบิลถูกซ่อนอยู่ รูปจะออกมาว่างเปล่า
             const originalBorder = area.style.border;
             const originalBoxShadow = area.style.boxShadow;
 
@@ -1891,10 +2000,11 @@
                 useCORS: true
             }).then(canvas => {
                 restore();
-                const link = document.createElement('a');
-                link.download = `Receipt-${orderId || Date.now()}.png`;
-                link.href = canvas.toDataURL('image/png');
-                link.click();
+                const url = canvas.toDataURL('image/png');
+                const name = `Receipt-${orderId || Date.now()}.png`;
+                // มือถือ (โดยเฉพาะในแอป LINE/Facebook) มักไม่ยอมดาวน์โหลดเอง จึงแสดงรูปให้บันทึกเอง
+                if (window.matchMedia('(max-width: 760px), (pointer: coarse)').matches) showReceiptImage(url, name);
+                else downloadImage(url, name);
             }).catch(err => {
                 restore();
                 console.error('Export receipt error:', err);
